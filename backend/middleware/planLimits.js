@@ -36,15 +36,18 @@ const PLAN_LIMITS = {
   }
 };
 
+// The plan a user is entitled to right now. A null planEndDate means the plan does not expire.
+const getEffectivePlan = (user) => {
+  if (DEMO_EMAILS.includes(user.email)) return 'Pro';
+  if (user.planEndDate && new Date(user.planEndDate) < new Date()) return 'Basic';
+  return user.plan || 'Basic';
+};
+
 // Check upload limits
 const checkUploadLimit = async (req, res, next) => {
   try {
     const user = await User.findById(req.user.id);
-    let userPlan = user.plan || 'Basic';
-    
-    if (DEMO_EMAILS.includes(user.email)) {
-      userPlan = 'Pro';
-    }
+    const userPlan = getEffectivePlan(user);
 
     const limits = PLAN_LIMITS[userPlan];
 
@@ -79,11 +82,7 @@ const checkFeatureAccess = (feature) => {
   return async (req, res, next) => {
     try {
       const user = await User.findById(req.user.id);
-      let userPlan = user.plan || 'Basic';
-      
-      if (DEMO_EMAILS.includes(user.email)) {
-        userPlan = 'Pro';
-      }
+      const userPlan = getEffectivePlan(user);
 
       const limits = PLAN_LIMITS[userPlan];
 
@@ -134,11 +133,7 @@ const getUploadCount = async (userId, startDate) => {
 const getUserPlanLimits = async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
-    let userPlan = user.plan || 'Basic';
-    
-    if (DEMO_EMAILS.includes(user.email)) {
-      userPlan = 'Pro';
-    }
+    const userPlan = getEffectivePlan(user);
 
     const limits = PLAN_LIMITS[userPlan];
 
@@ -164,6 +159,7 @@ const getUserPlanLimits = async (req, res) => {
 };
 
 module.exports = {
+  getEffectivePlan,
   checkUploadLimit,
   checkFeatureAccess,
   getUserPlanLimits,

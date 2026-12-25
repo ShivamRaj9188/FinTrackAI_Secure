@@ -5,19 +5,19 @@ const fs = require('fs');
 const path = require('path');
 const { extractTransactionsFromPDF } = require('./pdfUtils');
 const { v4: uuidv4 } = require('uuid');
-const { checkUploadLimit } = require('./middleware/planLimits');
+const { getEffectivePlan } = require('./middleware/planLimits');
 const User = require('./authentication/User');
 
 // Multer setup for file uploads (Vercel Serverless functions can only write to /tmp/)
 const uploadDir = process.env.VERCEL ? '/tmp/' : 'uploads/';
-const upload = multer({ dest: uploadDir });
+const upload = multer({ dest: uploadDir, limits: { fileSize: 10 * 1024 * 1024 } });
 
 // Handle file upload and extract transactions
 const uploadTransactions = async (req, res) => {
   try {
     // Check upload limits first
     const user = await User.findById(req.user.id);
-    const userPlan = user.plan || 'Basic';
+    const userPlan = getEffectivePlan(user);
     
     // Count uploads this month for Basic users
     if (userPlan === 'Basic') {
@@ -114,7 +114,7 @@ const uploadTransactions = async (req, res) => {
         }
 
         if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        return res.status(500).json({ success: false, message: 'PDF extraction error', error: pdfError });
+        return res.status(500).json({ success: false, message: 'PDF extraction error' });
       }
     } else if (isCSV) {
       try {
@@ -141,18 +141,18 @@ const uploadTransactions = async (req, res) => {
             } catch (dbError) {
               console.error('CSV DB error:', dbError);
               if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-              res.status(500).json({ success: false, message: 'DB error', error: dbError });
+              res.status(500).json({ success: false, message: 'DB error' });
             }
           })
           .on('error', (csvError) => {
             console.error('CSV parse error:', csvError);
             if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-            res.status(500).json({ success: false, message: 'CSV parse error', error: csvError });
+            res.status(500).json({ success: false, message: 'CSV parse error' });
           });
       } catch (csvOuterError) {
         console.error('CSV outer error:', csvOuterError);
         if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        return res.status(500).json({ success: false, message: 'CSV upload error', error: csvOuterError });
+        return res.status(500).json({ success: false, message: 'CSV upload error' });
       }
     } else {
       console.error('Unsupported file type:', ext, mimetype);
@@ -162,7 +162,7 @@ const uploadTransactions = async (req, res) => {
   } catch (error) {
     console.error('Upload error:', error);
     if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    res.status(500).json({ success: false, message: 'Upload error', error });
+    res.status(500).json({ success: false, message: 'Upload error' });
   }
 };
 
@@ -213,7 +213,7 @@ const generateReport = async (req, res) => {
     });
   } catch (error) {
     console.error('Report generation error:', error);
-    res.status(500).json({ success: false, message: 'Report generation error', error: error.message });
+    res.status(500).json({ success: false, message: 'Report generation error' });
   }
 };
 

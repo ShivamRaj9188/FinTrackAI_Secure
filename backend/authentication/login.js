@@ -2,6 +2,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('./User');
+const { getEffectivePlan } = require('../middleware/planLimits');
 
 // User login
 const login = async (req, res) => {
@@ -38,7 +39,8 @@ const login = async (req, res) => {
     }
 
     // Check if password is correct
-    const validPassword = await bcrypt.compare(password, user.password);
+    // Google-only accounts have no password
+    const validPassword = user.password && await bcrypt.compare(password, user.password);
     if (!validPassword) {
       return res.status(400).json({ message: 'Invalid email or password' });
     }
@@ -64,14 +66,14 @@ const login = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        plan: user.plan || 'Basic'
+        plan: getEffectivePlan(user)
       }
     });
 
   } catch (error) {
+    console.error('login error:', error);
     res.status(500).json({
-      message: 'Error logging in',
-      error: error.message
+      message: 'Error logging in'
     });
   }
 };

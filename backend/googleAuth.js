@@ -36,14 +36,18 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   },
     async (accessToken, refreshToken, profile, done) => {
       try {
-        let user = await User.findOne({ email: profile.emails[0].value });
+        let user = await User.findOne({ googleId: profile.id })
+          || await User.findOne({ email: profile.emails[0].value });
 
         if (user) {
-          if (!user.googleId) {
-            user.googleId = profile.id;
-            await user.save();
+          if (user.googleId && user.googleId !== profile.id) {
+            return done(null, false);
           }
-          if (!user.isVerified) {
+          if (!user.googleId) {
+            // Signup never proves email ownership, so whoever set this password may not be
+            // the owner Google just confirmed. Drop it, or they would share the account.
+            if (!user.isVerified) user.password = undefined;
+            user.googleId = profile.id;
             user.isVerified = true;
             await user.save();
           }

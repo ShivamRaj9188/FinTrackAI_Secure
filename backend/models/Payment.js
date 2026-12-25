@@ -8,7 +8,8 @@ const paymentSchema = new mongoose.Schema({
   },
   razorpayPaymentId: {
     type: String,
-    required: true
+    required: true,
+    unique: true
   },
   razorpayOrderId: {
     type: String,

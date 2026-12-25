@@ -30,7 +30,7 @@ const adminLogin = async (req, res) => {
     }
 
     // Check if password is correct
-    const validPassword = await bcrypt.compare(password, user.password);
+    const validPassword = user.password && await bcrypt.compare(password, user.password);
     if (!validPassword) {
       return res.status(400).json({ message: 'Invalid admin credentials' });
     }
@@ -57,9 +57,9 @@ const adminLogin = async (req, res) => {
     });
 
   } catch (error) {
+    console.error('adminLogin error:', error);
     res.status(500).json({
-      message: 'Error logging in',
-      error: error.message
+      message: 'Error logging in'
     });
   }
 };

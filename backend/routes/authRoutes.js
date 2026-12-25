@@ -3,6 +3,7 @@ const router = express.Router();
 const passport = require('passport');
 const jwt = require('jsonwebtoken');
 const { getFrontendUrl } = require('../services/googleOAuthService');
+const { getEffectivePlan } = require('../middleware/planLimits');
 
 // Google Auth Routes
 router.get('/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
@@ -31,15 +32,12 @@ router.get('/google/callback',
       name: req.user.name,
       email: req.user.email,
       role: req.user.role || 'user',
-      plan: req.user.plan || 'Basic',
+      plan: getEffectivePlan(req.user),
       isVerified: req.user.isVerified || false
     };
 
-    console.log('Google auth callback - user info:', userInfo);
-
     // Render deployment redirect handling
     const redirectUrl = `${frontendUrl}/auth/success?token=${token}&user=${encodeURIComponent(JSON.stringify(userInfo))}`;
-    console.log('Redirecting to frontend URL:', redirectUrl);
     res.redirect(redirectUrl);
   }
 );

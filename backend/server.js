@@ -27,7 +27,7 @@ const categorizationRoutes = require('./routes/categorizationRoutes');
 const insightsAnalyticsRoutes = require('./routes/insightsAnalyticsRoutes');
 
 // Import dashboard functions
-const { getDashboardData, updateProfile } = require('./dashboard');
+const { getDashboardData } = require('./dashboard');
 
 // Import validation middleware
 const { registerValidation, loginValidation, transactionValidation } = require('./middleware/validation');
@@ -48,8 +48,7 @@ const {
   getUserProfile,
   updateUserProfile,
   deleteUserAccount,
-  verifyUserAccount,
-  verifyToken: verifyUserToken
+  verifyUserAccount
 } = require('./userController');
 
 // Import admin functions
@@ -90,7 +89,6 @@ const {
 const {
   createOrder,
   verifyPayment,
-  processPayment,
   getPaymentHistory,
   getSubscriptionStatus
 } = require('./paymentController');
@@ -101,9 +99,6 @@ const { generateInsights } = require('./insightsController');
 // Import strict auth middleware with role-based access control
 const strictAuthMiddleware = require('./middleware/strictAuth');
 const { requireRole } = require('./middleware/strictAuth');
-
-// Import email service for testing
-const { sendWelcomeEmail } = require('./emailService');
 
 // Create Express app
 const app = express();
@@ -128,7 +123,7 @@ const corsOptions = {
     // allow requests with no origin (like mobile apps or curl requests)
     if (!origin) return callback(null, true);
     
-    if (allowedOrigins.indexOf(origin) !== -1 || origin.endsWith('.vercel.app') || origin.startsWith('http://localhost:')) {
+    if (allowedOrigins.indexOf(origin) !== -1 || origin.startsWith('http://localhost:')) {
       callback(null, true);
     } else {
       console.warn(`CORS blocked for origin: ${origin}`);
@@ -169,17 +164,18 @@ const authLimiter = rateLimit({
 });
 app.use('/api/auth/', authLimiter);
 
-// Session middleware for passport
-let session;
-try {
-  session = require('express-session');
-} catch (error) {
-  console.error('Error loading express-session:', error);
-  console.log('Installing express-session...');
-  require('child_process').execSync('npm install express-session --save');
-  session = require('express-session');
-}
+// These public endpoints send email to whatever address the caller supplies
+const emailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: {
+    success: false,
+    message: 'Too many requests, please try again after 15 minutes'
+  }
+});
 
+// Session middleware for passport
+const session = require('express-session');
 const { getSessionSecret } = require('./utils/secretHelper');
 app.use(session({
   secret: getSessionSecret(),
@@ -267,7 +263,7 @@ app.post('/api/insights/generate', strictAuthMiddleware, generateInsights);
 
 // Dashboard Routes (Protected - require STRICT authentication)
 app.get('/api/dashboard', strictAuthMiddleware, getDashboardData);    // Get user dashboard data
-app.put('/api/dashboard/profile', strictAuthMiddleware, updateProfile); // Update user profile
+app.put('/api/dashboard/profile', strictAuthMiddleware, updateUserProfile); // Update user profile
 
 // Transaction Routes (Protected - require STRICT authentication)
 app.get('/api/transactions', strictAuthMiddleware, getTransactions);        // Get user transactions
@@ -302,17 +298,16 @@ app.get('/api/user/plan-limits', strictAuthMiddleware, getUserPlanLimits);  // G
 // Payment Routes (Protected - require STRICT authentication)
 app.post('/api/payment/create-order', strictAuthMiddleware, createOrder);   // Step 1: Create Razorpay order
 app.post('/api/payment/verify', strictAuthMiddleware, verifyPayment);        // Step 2: Verify signature & activate plan
-app.post('/api/payment/process', strictAuthMiddleware, processPayment);      // Legacy fallback
 app.get('/api/payment/history', strictAuthMiddleware, getPaymentHistory);    // Get payment history
 app.get('/api/subscription/status', strictAuthMiddleware, getSubscriptionStatus); // Get subscription status
 
 // Newsletter Routes (Public - no authentication required)
-app.post('/api/newsletter/subscribe', subscribeNewsletter);            // Subscribe to newsletter
+app.post('/api/newsletter/subscribe', emailLimiter, subscribeNewsletter);            // Subscribe to newsletter
 app.post('/api/newsletter/unsubscribe', unsubscribeNewsletter);        // Unsubscribe from newsletter
 app.get('/api/newsletter/subscribers', strictAuthMiddleware, requireRole('admin'), getAllSubscribers); // Admin only
 
 // Contact Routes (Public - no authentication required)
-app.post('/api/contact/send', sendContactMessage);                     // Send contact form message
+app.post('/api/contact/send', emailLimiter, sendContactMessage);                     // Send contact form message
 
 // Admin Contact Management Routes (Requires admin role)
 app.get('/api/admin/contacts', strictAuthMiddleware, requireRole('admin'), getContactMessages);
@@ -321,32 +316,15 @@ app.put('/api/admin/contacts/:id', strictAuthMiddleware, requireRole('admin'), u
 app.post('/api/admin/contacts/:id/respond', strictAuthMiddleware, requireRole('admin'), sendEmailResponse);
 app.delete('/api/admin/contacts/:id', strictAuthMiddleware, requireRole('admin'), deleteContactMessage);
 
-// Test email endpoint 
-app.post('/api/test-email', async (req, res) => {
-  try {
-    const { email } = req.body;
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Email required' });
-    }
-
-    const result = await sendWelcomeEmail(email);
-
-    res.json({
-      success: result.success,
-      message: result.success ? 'Test email sent successfully!' : 'Failed to send email',
-      details: result
-    });
-  } catch (error) {
-    console.error('Test email error:', error);
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
 // Error handling middleware
 app.use((err, req, res, next) => {
   // Log based on LOG_LEVEL
   if (process.env.LOG_LEVEL !== 'error' || process.env.NODE_ENV !== 'production') {
     console.error('Error:', err.message);
+  }
+
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ success: false, message: 'File is too large. Maximum size is 10 MB.' });
   }
 
   res.status(500).json({

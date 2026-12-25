@@ -1,4 +1,6 @@
 const User = require('./authentication/User');
+const Transaction = require('./models/Transaction');
+const IngestionJob = require('./models/IngestionJob');
 const bcrypt = require('bcryptjs');
 
 // Get admin dashboard stats
@@ -196,6 +198,8 @@ const deleteUser = async (req, res) => {
   try {
     const { userId } = req.params;
     
+    await Transaction.deleteMany({ user: userId });
+    await IngestionJob.deleteMany({ user: userId });
     const user = await User.findByIdAndDelete(userId);
     
     if (!user) {
@@ -288,7 +292,10 @@ const updateUser = async (req, res) => {
     if (phone) updateData.phone = phone;
     if (location) updateData.location = location;
     if (role) updateData.role = role;
-    if (plan) updateData.plan = plan;
+    if (plan) {
+      updateData.plan = plan;
+      updateData.planEndDate = null; // plans granted by an admin do not expire
+    }
 
     const user = await User.findByIdAndUpdate(
       userId,

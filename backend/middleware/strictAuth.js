@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../authentication/User');
+const { getEffectivePlan } = require('./planLimits');
 
 /**
  * Strict authentication middleware
@@ -55,7 +56,7 @@ const strictAuthMiddleware = async (req, res, next) => {
       userId: user._id,
       email: user.email,
       name: user.name,
-      plan: user.plan || 'Basic',
+      plan: getEffectivePlan(user),
       role: user.role || 'user'
     };
 

@@ -1,39 +1,8 @@
 // User Controller - Handle user profile operations
 const User = require('./authentication/User');
-const jwt = require('jsonwebtoken');
-
-// Middleware to verify JWT token (same as dashboard)
-const verifyToken = (req, res, next) => {
-  const token = req.header('Authorization')?.replace('Bearer ', '');
-
-  if (!token) {
-    return res.status(401).json({
-      success: false,
-      message: 'No token provided'
-    });
-  }
-
-  try {
-    const { getJwtSecret } = require('./utils/secretHelper');
-    const decoded = jwt.verify(token, getJwtSecret());
-
-    // Set both id and _id for compatibility
-    req.user = {
-      ...decoded,
-      _id: decoded.id || decoded._id || decoded.userId,
-      id: decoded.id || decoded._id || decoded.userId
-    };
-
-    console.log('Authenticated user:', req.user);
-    next();
-  } catch (error) {
-    console.error('Token verification error:', error);
-    return res.status(401).json({
-      success: false,
-      message: 'Invalid token'
-    });
-  }
-};
+const Transaction = require('./models/Transaction');
+const IngestionJob = require('./models/IngestionJob');
+const { getEffectivePlan } = require('./middleware/planLimits');
 
 // Get user profile
 const getUserProfile = async (req, res) => {
@@ -58,7 +27,7 @@ const getUserProfile = async (req, res) => {
         location: user.location || '',
         verified: user.verified || false,
         image: user.profileImage || null,
-        plan: user.plan || 'Basic'
+        plan: getEffectivePlan(user)
       }
     });
 
@@ -102,7 +71,8 @@ const updateUserProfile = async (req, res) => {
         email,
         phone,
         dob,
-        location
+        location,
+        ...(email && email !== currentUser.email && { isVerified: false })
       },
       { new: true }
     ).select('-password');
@@ -149,6 +119,10 @@ const updateUserProfile = async (req, res) => {
 const deleteUserAccount = async (req, res) => {
   try {
     const userId = req.user.id;
+
+    // Remove bank data first, so a failure here never leaves it without an owner
+    await Transaction.deleteMany({ user: userId });
+    await IngestionJob.deleteMany({ user: userId });
 
     const deletedUser = await User.findByIdAndDelete(userId);
     if (!deletedUser) {
@@ -199,7 +173,6 @@ const verifyUserAccount = async (req, res) => {
 };
 
 module.exports = {
-  verifyToken,
   getUserProfile,
   updateUserProfile,
   deleteUserAccount,

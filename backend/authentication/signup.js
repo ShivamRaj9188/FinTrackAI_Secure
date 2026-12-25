@@ -69,9 +69,9 @@ const signup = async (req, res) => {
     });
 
   } catch (error) {
+    console.error('signup error:', error);
     res.status(500).json({
-      message: 'Error creating user',
-      error: error.message
+      message: 'Error creating user'
     });
   }
 };

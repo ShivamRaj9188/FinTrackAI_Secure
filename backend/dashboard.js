@@ -1,7 +1,7 @@
 // Dashboard Controller - Real user dashboard data from MongoDB
 const User = require('./authentication/User');
 const Transaction = require('./models/Transaction');
-const jwt = require('jsonwebtoken');
+const { getEffectivePlan } = require('./middleware/planLimits');
 
 // Get user dashboard data — computed from REAL transaction data
 const getDashboardData = async (req, res) => {
@@ -66,7 +66,7 @@ const getDashboardData = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        plan: user.plan || 'Basic'
+        plan: getEffectivePlan(user)
       },
       stats: {
         totalTransactions: transactions.length,
@@ -92,35 +92,6 @@ const getDashboardData = async (req, res) => {
   }
 };
 
-// Update user profile
-const updateProfile = async (req, res) => {
-  try {
-    const userId = req.user.id;
-    const { name, email } = req.body;
-
-    const updatedUser = await User.findByIdAndUpdate(
-      userId,
-      { name, email },
-      { new: true }
-    ).select('-password');
-
-    if (!updatedUser) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-
-    res.json({
-      success: true,
-      message: 'Profile updated successfully',
-      user: updatedUser
-    });
-
-  } catch (error) {
-    console.error('Update profile error:', error);
-    res.status(500).json({ message: 'Server error' });
-  }
-};
-
 module.exports = {
-  getDashboardData,
-  updateProfile
+  getDashboardData
 };

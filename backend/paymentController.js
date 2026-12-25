@@ -113,12 +113,9 @@ const verifyPayment = async (req, res) => {
       razorpay_order_id,
       razorpay_payment_id,
       razorpay_signature,
-      plan,
-      billing = 'monthly',
-      amount,
     } = req.body;
 
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !plan || !amount) {
+    if (![razorpay_order_id, razorpay_payment_id, razorpay_signature].every((v) => v && typeof v === 'string')) {
       return res.status(400).json({ success: false, message: 'Missing required payment fields' });
     }
 
@@ -133,9 +130,18 @@ const verifyPayment = async (req, res) => {
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
       .digest('hex');
 
-    if (expectedSignature !== razorpay_signature) {
+    const expected = Buffer.from(expectedSignature);
+    const received = Buffer.from(razorpay_signature);
+    if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) {
       console.warn('⚠️  Invalid Razorpay signature for payment:', razorpay_payment_id);
       return res.status(400).json({ success: false, message: 'Payment verification failed — invalid signature' });
+    }
+
+    // Plan and amount come from the order we created, never from the browser
+    const order = await getRazorpay().orders.fetch(razorpay_order_id);
+    const { userId, plan, billing } = order.notes;
+    if (userId !== String(req.user.id)) {
+      return res.status(403).json({ success: false, message: 'This payment belongs to another account' });
     }
 
     // --- Compute subscription dates ---
@@ -148,11 +154,11 @@ const verifyPayment = async (req, res) => {
     }
 
     // --- Save payment record ---
-    const payment = await Payment.create({
+    await Payment.create({
       user: req.user.id,
       razorpayPaymentId: razorpay_payment_id,
       razorpayOrderId: razorpay_order_id,
-      amount: amount / 100,   // paise → rupees
+      amount: order.amount / 100,   // paise → rupees
       plan,
       billing,
       status: 'completed',
@@ -182,63 +188,11 @@ const verifyPayment = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'This payment has already been used' });
+    }
     console.error('Verify payment error:', error);
     return res.status(500).json({ success: false, message: 'Failed to verify payment' });
-  }
-};
-
-// ---------------------------------------------------------------------------
-// POST /api/payment/process  (legacy — kept for backward compat)
-// ---------------------------------------------------------------------------
-const processPayment = async (req, res) => {
-  try {
-    if (!req.user?.id) {
-      return res.status(401).json({ success: false, message: 'Authentication required' });
-    }
-
-    const { razorpay_payment_id, razorpay_order_id, amount, plan, billing = 'monthly' } = req.body;
-
-    if (!razorpay_payment_id || !amount || !plan) {
-      return res.status(400).json({ success: false, message: 'Missing required payment details' });
-    }
-
-    const startDate = new Date();
-    const endDate = new Date();
-    if (billing === 'yearly') {
-      endDate.setFullYear(endDate.getFullYear() + 1);
-    } else {
-      endDate.setMonth(endDate.getMonth() + 1);
-    }
-
-    await Payment.create({
-      user: req.user.id,
-      razorpayPaymentId: razorpay_payment_id,
-      razorpayOrderId: razorpay_order_id || `order_${Date.now()}`,
-      amount: amount / 100,
-      plan,
-      billing,
-      status: 'completed',
-      startDate,
-      endDate,
-      nextPaymentDate: endDate,
-    });
-
-    await User.findByIdAndUpdate(req.user.id, {
-      plan,
-      planStartDate: startDate,
-      planEndDate: endDate,
-      nextPaymentDate: endDate,
-      subscriptionStatus: 'active',
-    });
-
-    return res.json({
-      success: true,
-      message: 'Payment processed successfully',
-      data: { paymentId: razorpay_payment_id, plan, billing, validUntil: endDate },
-    });
-  } catch (error) {
-    console.error('Process payment error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to process payment' });
   }
 };
 
@@ -297,7 +251,6 @@ const getSubscriptionStatus = async (req, res) => {
 module.exports = {
   createOrder,
   verifyPayment,
-  processPayment,
   getPaymentHistory,
   getSubscriptionStatus,
 };

@@ -3,7 +3,7 @@ const multer = require('multer');
 const { ingestFile, submitPdfPassword, getIngestionJobForUser } = require('../services/fileIngestionService');
 
 const uploadDir = process.env.VERCEL ? '/tmp/' : 'uploads/';
-const upload = multer({ dest: uploadDir });
+const upload = multer({ dest: uploadDir, limits: { fileSize: 10 * 1024 * 1024 } });
 
 const buildJobPayload = (job) => ({
   status: job.status,
