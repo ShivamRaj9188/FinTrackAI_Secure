@@ -278,7 +278,7 @@ const Dashboard = () => {
             </div>
 
             <div className="space-y-4 overflow-y-auto pr-1 custom-scrollbar flex-1">
-              {transactions.slice(0, 8).map((tx, i) => (
+              {transactions.slice(-8).reverse().map((tx, i) => (
                 <div key={i} className="flex items-center justify-between group">
                   <div className="flex items-center gap-3">
                     <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm ${

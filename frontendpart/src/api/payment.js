@@ -55,7 +55,7 @@ export const openRazorpayCheckout = async ({ plan, billing, userInfo }) => {
     return { success: false, message: orderData.message || 'Could not create payment order' };
   }
 
-  const { order, keyId, amount } = orderData;
+  const { order, keyId } = orderData;
 
   // 3. Open Razorpay checkout and wait for result
   return new Promise((resolve) => {
@@ -79,9 +79,6 @@ export const openRazorpayCheckout = async ({ plan, billing, userInfo }) => {
           razorpay_order_id: response.razorpay_order_id,
           razorpay_payment_id: response.razorpay_payment_id,
           razorpay_signature: response.razorpay_signature,
-          plan,
-          billing,
-          amount: order.amount,
         });
         resolve(result);
       },

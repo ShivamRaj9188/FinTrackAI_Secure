@@ -14,7 +14,17 @@ The application is deployed and accessible at the following production endpoint:
 
 ### User Dashboard Interface
 <p align="center">
-  <img src="./docs/previews/dashboard-preview.svg" alt="FinTrackAI User Dashboard" width="900" />
+  <img src="./docs/previews/dashboard-preview.png" alt="FinTrackAI User Dashboard" width="900" />
+</p>
+
+### Transactions
+<p align="center">
+  <img src="./docs/previews/transactions-preview.png" alt="FinTrackAI transactions list" width="900" />
+</p>
+
+### AI Insights
+<p align="center">
+  <img src="./docs/previews/insights-preview.png" alt="FinTrackAI spending insights" width="900" />
 </p>
 
 ## Core Capabilities
